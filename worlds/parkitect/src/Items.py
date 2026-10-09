@@ -190,7 +190,7 @@ def filter_from_options(scenario_items, options) -> list[str]:
 def find_starter(items: list[str], world, options):
   available_items = items[:]
 
-  if world.options.guaranteed_unlocked_starter.value and world.options.scenario.value in Scenario_Items_Starters:
+  if world.options.scenario.value in Scenario_Items_Starters:
     available_items = filter_dlc_items(Scenario_Items_Starters[world.options.scenario.value], options)
 
   starter = world.random.choice(available_items)
@@ -213,13 +213,19 @@ def get_items(world):
   items.remove(starter)
   items: list[str] = add_filler_items(items, world.options)
 
+  rides_and_shops_only = []
+  for item in items:
+    if ItemHelper(item).is_ride() or ItemHelper(item).is_shop():
+      rides_and_shops_only.append(item)
+
   assert len(items) > 0, "No Items found"
   assert starter not in items, "Starter is listed as usual item. That should never be the case!"
 
   LoggerHelper.log(starter, "starter")
   LoggerHelper.log(items, "items")
+  LoggerHelper.log(rides_and_shops_only, "rides_and_shops_only")
 
-  return items, starter
+  return items, starter, rides_and_shops_only
 
 
 def get_extra_checks(world) -> list[str]:
@@ -230,3 +236,4 @@ def get_extra_checks(world) -> list[str]:
   extra_checks.extend([CHALLENGE_PAY_MONEY] * int(world.options.challenge_pay_money.value))
 
   return extra_checks
+

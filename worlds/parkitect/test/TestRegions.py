@@ -7,8 +7,8 @@ from rule_builder.rules import Rule
 
 from ..src.Regions import Regions, ParkitectLocation
 
-from ..data.constants import LOCATION_NAME_TO_ID, START_ITEMS_PER_LOCATION, ITEMS_PER_LOCATION
-
+from ..data.constants import LOCATION_NAME_TO_ID, START_ITEMS_PER_LOCATION
+from ..data import constants
 
 class TestRegions(unittest.TestCase):
     def setUp(self):
@@ -45,7 +45,7 @@ class TestRegions(unittest.TestCase):
 
 
     def test_locations_after_sphere_one(self):
-        end = START_ITEMS_PER_LOCATION + (ITEMS_PER_LOCATION * 3)
+        end = START_ITEMS_PER_LOCATION + (constants.ITEMS_PER_LOCATION * 3)
         locations = self.regions._locations_to_region(START_ITEMS_PER_LOCATION, end - 1, self.region)
         self.assertEqual(len(locations), end - START_ITEMS_PER_LOCATION)
 
@@ -122,10 +122,10 @@ class TestRegions(unittest.TestCase):
     def test_get_region_from_parkitect_location(self):
         expected: list[str] = []
         expected.extend(["Parkitect_Challenge_Level_0"] * START_ITEMS_PER_LOCATION)
-        expected.extend(["Parkitect_Challenge_Level_1"] * ITEMS_PER_LOCATION)
-        expected.extend(["Parkitect_Challenge_Level_2"] * ITEMS_PER_LOCATION)
-        expected.extend(["Parkitect_Challenge_Level_3"] * ITEMS_PER_LOCATION)
-        expected.extend(["Parkitect_Challenge_Level_4"] * ITEMS_PER_LOCATION)
+        expected.extend(["Parkitect_Challenge_Level_1"] * constants.ITEMS_PER_LOCATION)
+        expected.extend(["Parkitect_Challenge_Level_2"] * constants.ITEMS_PER_LOCATION)
+        expected.extend(["Parkitect_Challenge_Level_3"] * constants.ITEMS_PER_LOCATION)
+        expected.extend(["Parkitect_Challenge_Level_4"] * constants.ITEMS_PER_LOCATION)
         expected.append("Parkitect_Challenge_Level_5")
 
         for index, level in enumerate(expected):

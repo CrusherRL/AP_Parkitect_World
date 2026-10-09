@@ -1,19 +1,21 @@
-from typing import Any
+import math
 
-from BaseClasses import Tutorial, ItemClassification, Entrance, CollectionRule
-from rule_builder.rules import Rule
+from BaseClasses import Tutorial, ItemClassification
 from worlds.AutoWorld import World, WebWorld
 
 from .src.Options import ParkitectOptions, parkitect_option_groups
 from .src.Items import get_items
-from .src.Regions import Regions, ParkitectLocation
+from .src.Regions import Regions
+from .src.RegionsV2 import RegionsV2
 from .src.LoggerHelper import LoggerHelper
 from .src.Item import ParkitectItem, ItemHelper
 from .src.Rules import Rules
+from .src.RulesV2 import RulesV2
 from .src.ParkitectGoals import ParkitectGoals
 
 from .data.items import *
-from .data.constants import AP_WORLD_VERSION, ITEM_NAME_TO_ID, LOCATION_NAME_TO_ID, THEME, FAIL, TASTE_OF_ADVENTURE_SCENARIOS, EARLY_ITEM_RANGE
+from .data.constants import AP_WORLD_VERSION, ITEM_NAME_TO_ID, LOCATION_NAME_TO_ID, THEME, FAIL, TASTE_OF_ADVENTURE_SCENARIOS, LOCATION_NAME_TO_ID_V2, START_ITEMS_PER_LOCATION
+from .data import constants
 
 class ParkitectWebWorld(WebWorld):
   theme = THEME
@@ -43,6 +45,7 @@ class ParkitectWorld(World):
   options: ParkitectOptions
 
   location_name_to_id = LOCATION_NAME_TO_ID
+  location_name_to_id_v2 = LOCATION_NAME_TO_ID_V2
   item_name_to_id = ITEM_NAME_TO_ID
   item_name_groups = {
     TYPE_RIDES: RIDES[TYPE_ALL],
@@ -62,7 +65,8 @@ class ParkitectWorld(World):
     super().__init__(multiworld, player)
     self.starter = None
     self.item_table = []
-    self.challenges = [] # Parkitect Challenge Window
+    self.rides_and_shops_only = []
+    self.challenges: dict[str, str] = {} # Parkitect Challenge Window
 
 
   def validate_scenario_dlc(self) -> None:
@@ -70,89 +74,23 @@ class ParkitectWorld(World):
       assert self.options.dlc1.value, f"Parkitect scenario \"{self.options.scenario.value}\" requires DLC \"{self.options.dlc1.display_name}\" to be set to yes."
 
 
-  def get_early_count(self) -> int:
-    count = 0
-
-    if self.options.early_toilets.value:
-      count += 1
-
-    if self.options.early_cash_machine.value:
-      count += 1
-
-    if self.options.early_first_aid_room.value:
-      count += 1
-
-    if self.options.utility_buildings.value and self.options.early_staff_room.value:
-      count += 1
-
-    if self.options.early_edible_shop.value:
-      count += 1
-
-    if self.options.early_attraction.value:
-      count += 1
-
-    if self.options.decorations and self.options.early_decoration.value:
-      count += 1
-
-    return count
-
-
-  def get_early_items(self, items: list[str]) -> list[str]:
-    early_items: list[str] = []
-
-    if self.options.early_toilets.value:
-      early_items.append(TOILETS)
-
-    if self.options.early_cash_machine.value:
-      early_items.append(CASH_MACHINE)
-
-    if self.options.early_first_aid_room.value:
-      early_items.append(FIRST_AID_ROOM)
-
-    if self.options.utility_buildings.value and self.options.early_staff_room.value:
-      early_items.append(UTILITY_BUILDING_STAFF_ROOM)
-
-    if self.options.early_edible_shop.value:
-      for item in items:
-        item_helper = ItemHelper(item)
-
-        if item_helper.is_food_shop() or item_helper.is_drink_shop():
-          early_items.append(item)
-
-    if self.options.early_attraction.value:
-      for item in items:
-        item_helper = ItemHelper(item)
-
-        if item_helper.is_ride():
-          early_items.append(item)
-
-    if self.options.early_decoration.value:
-      for item in items:
-        item_helper = ItemHelper(item)
-
-        if item_helper.is_decoration_themes():
-          early_items.append(item)
-
-    return early_items
-
-
   def handle_early_items(self):
     item_helper = ItemHelper(self.starter)
 
-    if self.options.early_toilets.value and item_helper.item != TOILETS:
+    if self.options.early_toilets.value and item_helper.item is not TOILETS:
       self.multiworld.early_items[self.player][TOILETS] = 1
 
-    if self.options.early_cash_machine.value and item_helper.item != CASH_MACHINE:
+    if self.options.early_cash_machine.value and item_helper.item is not CASH_MACHINE:
       self.multiworld.early_items[self.player][CASH_MACHINE] = 1
 
-    if self.options.early_first_aid_room.value and item_helper.item != FIRST_AID_ROOM:
+    if self.options.early_first_aid_room.value and item_helper.item is not FIRST_AID_ROOM:
       self.multiworld.early_items[self.player][FIRST_AID_ROOM] = 1
 
     if self.options.utility_buildings.value:
-      if self.options.early_staff_room.value and item_helper.item != UTILITY_BUILDING_STAFF_ROOM:
+      if self.options.early_staff_room.value and item_helper.item is not UTILITY_BUILDING_STAFF_ROOM:
         self.multiworld.early_items[self.player][UTILITY_BUILDING_STAFF_ROOM] = 1
 
-      if self.options.early_staff_room.value and item_helper.item != UTILITY_BUILDING_TRAINING_ROOM:
+      if self.options.early_staff_room.value and item_helper.item is not UTILITY_BUILDING_TRAINING_ROOM:
         self.multiworld.early_items[self.player][UTILITY_BUILDING_TRAINING_ROOM] = 1
 
     if self.options.early_edible_shop.value and not (
@@ -187,21 +125,26 @@ class ParkitectWorld(World):
 
   def generate_early(self) -> None:
     self.validate_scenario_dlc()
-    item_table, self.starter = get_items(self)
-    self.random.shuffle(item_table)
-    self.item_table = item_table
+    self.item_table, self.starter, self.rides_and_shops_only = get_items(self)
+    self.random.shuffle(self.item_table)
+    self.random.shuffle(self.rides_and_shops_only)
     self.handle_early_items()
 
     LoggerHelper.log(len(self.item_table), "Total Items")
+    LoggerHelper.log(len(self.rides_and_shops_only), "Total levels possible")
 
-
-  def _set_rule(self, spot: ParkitectLocation | Entrance, rule: CollectionRule | Rule[Any]):
-    self.set_rule(spot, rule)
+    if len(self.rides_and_shops_only) * constants.ITEMS_PER_LOCATION < len(self.item_table):
+      dividable_count = len(self.item_table) - START_ITEMS_PER_LOCATION
+      constants.ITEMS_PER_LOCATION = math.ceil(dividable_count // len(self.rides_and_shops_only)) + 1
 
 
   def create_regions(self) -> None:
-    Regions(self.player, self.multiworld, self.location_name_to_id, self._set_rule).create((len(self.item_table)))
-    LoggerHelper.log("Created Regions and their locations + connections")
+    if self.options.randomizer_v2.value:
+      RegionsV2(self).create()
+    else:
+      Regions(self.player, self.multiworld, self.location_name_to_id, self._set_rule).create((len(self.item_table)))
+
+    LoggerHelper.log("Created Regions and their locations")
 
 
   def create_items(self) -> None:
@@ -220,7 +163,7 @@ class ParkitectWorld(World):
 
 
   def create_item(self, item: str) -> ParkitectItem:
-    # A classification must be set, otherwise its an error
+    # A classification must be set, otherwise it's an error
     classification = ItemClassification.useful
 
     if item in RIDES[TYPE_ALL] or item in SHOPS[TYPE_ALL] or item in UTILITY_BUILDINGS[TYPE_ALL] or item == DECORATION_THEME_GENERIC:
@@ -246,7 +189,11 @@ class ParkitectWorld(World):
 
 
   def set_rules(self) -> None:
-    Rules(self, self._set_rule).set()
+    if self.options.randomizer_v2.value:
+      RulesV2(self).set()
+    else:
+      Rules(self, self._set_rule).set()
+
     LoggerHelper.log("Set Rules")
 
 
@@ -274,6 +221,7 @@ class ParkitectWorld(World):
       "release_mode",
     )
     
+    slot_data["randomizer_v2"] = self.options.randomizer_v2.value
     slot_data["seed"] = seed
     slot_data["version"] = AP_WORLD_VERSION
     slot_data["challenges"] = self.challenges
